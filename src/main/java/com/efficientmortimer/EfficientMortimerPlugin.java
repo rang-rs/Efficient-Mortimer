@@ -98,9 +98,9 @@ public class EfficientMortimerPlugin extends Plugin {
 
 	@Override
 	protected void startUp() {
-		mainRanking = loadBundledRanking("main.json");
-		ironmanRanking = loadBundledRanking("ironman.json");
-		ironmanBarrageRanking = loadBundledRanking("ironman-barrage.json");
+		mainRanking = loadBundledRanking("main.json", ListMode.MAIN);
+		ironmanRanking = loadBundledRanking("ironman.json", ListMode.IRONMAN);
+		ironmanBarrageRanking = loadBundledRanking("ironman-barrage.json", ListMode.IRONMAN_BARRAGE);
 		repeatInfoBox = new RepeatInfoBox(itemManager.getImage(ItemID.SKILLCAPE_SLAYER), this);
 		repeatInfoBoxActive = false;
 		slayerTaskActivityObserved = false;
@@ -372,12 +372,12 @@ public class EfficientMortimerPlugin extends Plugin {
 		return slaughterHighlightActive;
 	}
 
-	private TaskRanking loadBundledRanking(String filename) {
+	private TaskRanking loadBundledRanking(String filename, ListMode mode) {
 		try (InputStream input = getClass().getResourceAsStream("/com/efficientmortimer/" + filename)) {
 			if (input == null) {
 				throw new IllegalStateException("Missing bundled task list: " + filename);
 			}
-			return TaskRanking.parse(gson, new String(input.readAllBytes(), StandardCharsets.UTF_8));
+			return TaskRanking.parse(gson, new String(input.readAllBytes(), StandardCharsets.UTF_8), mode.getSkipOnlyTasks());
 		} catch (IOException e) {
 			throw new IllegalStateException("Could not read bundled task list: " + filename, e);
 		}
@@ -470,7 +470,9 @@ public class EfficientMortimerPlugin extends Plugin {
 		Recommendation recommendation = ranking.recommend(snapshot.getKeys(),
 				client.getVarbitValue(VarbitID.SLAYER_POINTS));
 		String message = null;
-		if (recommendation.getAction() == Recommendation.Action.UNAVAILABLE) {
+		if (recommendation.getAction() == Recommendation.Action.UNRANKED) {
+			message = "Not enough points to skip.";
+		} else if (recommendation.getAction() == Recommendation.Action.UNAVAILABLE) {
 			message = config.listMode() == ListMode.CUSTOM
 					? "An offer is missing from this list. Import an updated ranking."
 					: "An offer is missing from the " + Text.titleCase(config.listMode()) + " list.";

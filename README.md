@@ -4,7 +4,9 @@ Highlights efficient Mortimer task choices and recommends skips for post-99 Slay
 
 Pick between Main, Ironman, Ironman Barrage, or a custom list tailored to your account on ehp.gg.
 
-Recommended blocks for the built-in lists: Cave horrors and Hydras.
+Assumed blocks: Warped creatures and Hydras for Main; Cave horrors and Hydras for Ironman and Ironman Barrage.
+
+These tasks are treated as skips if offered. With fewer than 100 points and no accepted offer, the plugin cannot rank them against the other choices.
 
 To import a custom list:
 

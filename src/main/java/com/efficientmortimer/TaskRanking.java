@@ -24,19 +24,26 @@ final class TaskRanking
 	private final Set<String> repeatKeys;
 	private final Set<String> expeditiousKeys;
 	private final Set<String> slaughterKeys;
+	private final Set<String> skipOnlyTasks;
 	private final int acceptedCount;
 
 	private TaskRanking(Map<String, Integer> ranks, Set<String> repeatKeys,
-		Set<String> expeditiousKeys, Set<String> slaughterKeys, int acceptedCount)
+		Set<String> expeditiousKeys, Set<String> slaughterKeys, int acceptedCount, Set<String> skipOnlyTasks)
 	{
 		this.ranks = Map.copyOf(ranks);
 		this.repeatKeys = Set.copyOf(repeatKeys);
 		this.expeditiousKeys = Set.copyOf(expeditiousKeys);
 		this.slaughterKeys = Set.copyOf(slaughterKeys);
 		this.acceptedCount = acceptedCount;
+		this.skipOnlyTasks = Set.copyOf(skipOnlyTasks);
 	}
 
 	static TaskRanking parse(Gson gson, String input)
+	{
+		return parse(gson, input, Set.of());
+	}
+
+	static TaskRanking parse(Gson gson, String input, Set<String> skipOnlyTasks)
 	{
 		if (input == null || input.isBlank())
 		{
@@ -109,7 +116,7 @@ final class TaskRanking
 		validateKeysInRanking(ranks, expeditiousKeys, "Expeditious list");
 		validateKeysInRanking(ranks, slaughterKeys, "Slaughter list");
 
-		return new TaskRanking(ranks, repeatKeys, expeditiousKeys, slaughterKeys, acceptedCount);
+		return new TaskRanking(ranks, repeatKeys, expeditiousKeys, slaughterKeys, acceptedCount, skipOnlyTasks);
 	}
 
 	int getSize()
@@ -145,12 +152,18 @@ final class TaskRanking
 		}
 		int bestSlot = -1;
 		int bestRank = Integer.MAX_VALUE;
+		boolean hasUnrankedOffer = false;
 		for (int slot = 0; slot < offerKeys.size(); slot++)
 		{
 			String key = offerKeys.get(slot);
 			Integer rank = key == null ? null : ranks.get(key);
 			if (rank == null)
 			{
+				if (TaskCatalog.isValidKey(key) && skipOnlyTasks.contains(key.substring(0, key.indexOf('/'))))
+				{
+					hasUnrankedOffer = true;
+					continue;
+				}
 				return Recommendation.unavailable();
 			}
 			if (rank < bestRank)
@@ -167,8 +180,13 @@ final class TaskRanking
 		{
 			return Recommendation.unavailable();
 		}
-		return new Recommendation(points >= SKIP_COST ? Recommendation.Action.SKIP : Recommendation.Action.TAKE,
-			bestSlot);
+		if (points >= SKIP_COST)
+		{
+			return new Recommendation(Recommendation.Action.SKIP, bestSlot);
+		}
+		return hasUnrankedOffer
+			? new Recommendation(Recommendation.Action.UNRANKED, -1)
+			: new Recommendation(Recommendation.Action.TAKE, bestSlot);
 	}
 
 	private static Set<String> parseKeySet(JsonElement value, String listName, String keyName)

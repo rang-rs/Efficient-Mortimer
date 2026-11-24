@@ -162,6 +162,31 @@ public class PluginLifecycleTest
 	}
 
 	@Test
+	public void defaultBlockShowsSkipOrExplainsWhyItCannotChoose()
+	{
+		Widget[] children = client.getWidget(InterfaceID.SlayerTaskChoice.CONTENT).getDynamicChildren();
+		offer(children, 0, 11, "Warped Creatures", VarbitID.SLAYER_CHOOSE_TASK_1,
+			VarbitID.SLAYER_CHOOSE_TASK_1_MODIFIER_ID, VarbitID.SLAYER_CHOOSE_TASK_1_MODIFIER_VALUE);
+		when(config.listMode()).thenReturn(ListMode.MAIN);
+		start();
+		assertAction(Recommendation.Action.SKIP);
+		assertNull(plugin.getDisplayState().message);
+		variables.put(VarbitID.SLAYER_POINTS, 99);
+		plugin.onGameTick(new GameTick());
+		plugin.onClientTick(new ClientTick());
+		assertAction(Recommendation.Action.UNRANKED);
+		assertEquals("Not enough points to skip.", plugin.getDisplayState().message);
+		variables.put(VarbitID.SLAYER_POINTS, 100);
+		plugin.onGameTick(new GameTick());
+		plugin.onClientTick(new ClientTick());
+		assertAction(Recommendation.Action.SKIP);
+		assertNull(plugin.getDisplayState().message);
+		selectMode(ListMode.CUSTOM);
+		assertAction(Recommendation.Action.UNAVAILABLE);
+		assertEquals("An offer is missing from this list. Import an updated ranking.", plugin.getDisplayState().message);
+	}
+
+	@Test
 	public void ironmanListWorksWithoutCustomImport()
 	{
 		settings().clear();

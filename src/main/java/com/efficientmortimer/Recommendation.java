@@ -6,6 +6,7 @@ final class Recommendation
 	{
 		TAKE,
 		SKIP,
+		UNRANKED,
 		UNAVAILABLE
 	}
 

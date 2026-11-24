@@ -6,6 +6,8 @@ import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Locale;
+import java.util.Map;
 import org.junit.Test;
 
 import static org.junit.Assert.assertEquals;
@@ -49,6 +51,73 @@ public class TaskRankingTest
 	public void bundledIronmanBarrageRankingPreservesExportCutoff() throws IOException
 	{
 		assertBundledCutoff("ironman-barrage.json", 85, "kurask/unique", "aberrant-spectre/unique");
+	}
+
+	@Test
+	public void mainSkipsReportedOffersWithAnAssumedBlock() throws IOException
+	{
+		TaskRanking ranking = bundled(ListMode.MAIN);
+		List<String> offers = List.of("cave-horror/quantity", "warped-creatures/clue", "dark-beast/unique");
+		assertEquals(Recommendation.Action.SKIP, ranking.recommend(offers, 100).getAction());
+		assertEquals(Recommendation.Action.UNRANKED, ranking.recommend(offers, 99).getAction());
+		assertEquals(-1, ranking.recommend(offers, 99).getSlot());
+	}
+
+	@Test
+	public void defaultsRecognizeEveryModifierOfTheirAssumedBlocks() throws IOException
+	{
+		Map<ListMode, List<String>> blocks = Map.of(
+			ListMode.MAIN, List.of("warped-creatures", "hydra"),
+			ListMode.IRONMAN, List.of("cave-horror", "hydra"),
+			ListMode.IRONMAN_BARRAGE, List.of("cave-horror", "hydra"));
+		for (Map.Entry<ListMode, List<String>> entry : blocks.entrySet())
+		{
+			TaskRanking ranking = bundled(entry.getKey());
+			for (String modifier : List.of("quantity", "xp", "points", "unique", "clue"))
+			{
+				List<String> offers = List.of(entry.getValue().get(0) + "/" + modifier,
+					entry.getValue().get(1) + "/" + modifier);
+				assertEquals(Recommendation.Action.SKIP, ranking.recommend(offers, 100).getAction());
+				assertEquals(Recommendation.Action.UNRANKED, ranking.recommend(offers, 0).getAction());
+				assertEquals(Recommendation.Action.UNAVAILABLE, ranking.recommend(offers, -1).getAction());
+				Recommendation accepted = ranking.recommend(List.of(offers.get(0), "abyssal-demon/xp"), 0);
+				assertEquals(Recommendation.Action.TAKE, accepted.getAction());
+				assertEquals(1, accepted.getSlot());
+			}
+		}
+	}
+
+	@Test
+	public void assumedBlocksDoNotHideOtherMissingOrInvalidOffers() throws IOException
+	{
+		TaskRanking ranking = bundled(ListMode.MAIN);
+		for (String key : List.of("new-task/xp", "hydra/invalid", "rockslug/clue"))
+		{
+			assertEquals(Recommendation.Action.UNAVAILABLE,
+				ranking.recommend(List.of("hydra/xp", key, "abyssal-demon/xp"), 100).getAction());
+		}
+		assertEquals(Recommendation.Action.UNAVAILABLE,
+			ranking.recommend(Arrays.asList("hydra/xp", null), 100).getAction());
+	}
+
+	@Test
+	public void customImportsDoNotInheritDefaultBlocks()
+	{
+		for (String key : List.of("hydra/xp", "warped-creatures/clue", "cave-horror/quantity"))
+		{
+			assertEquals(Recommendation.Action.UNAVAILABLE,
+				parse(1).recommend(List.of(FIRST, key), 100).getAction());
+		}
+	}
+
+	@Test
+	public void explicitRankingTakesPrecedenceOverDefaultBlocks()
+	{
+		TaskRanking ranking = TaskRanking.parse(GSON, export(1).replace(FIRST, "hydra/xp"),
+			ListMode.MAIN.getSkipOnlyTasks());
+		Recommendation result = ranking.recommend(List.of(SECOND, "hydra/xp"), 0);
+		assertEquals(Recommendation.Action.TAKE, result.getAction());
+		assertEquals(1, result.getSlot());
 	}
 
 	@Test
@@ -264,6 +333,15 @@ public class TaskRankingTest
 	private static TaskRanking parse(int acceptedCount)
 	{
 		return TaskRanking.parse(GSON, export(acceptedCount));
+	}
+
+	private static TaskRanking bundled(ListMode mode) throws IOException
+	{
+		String filename = mode.name().toLowerCase(Locale.ROOT).replace('_', '-') + ".json";
+		try (InputStream input = TaskRankingTest.class.getResourceAsStream("/com/efficientmortimer/" + filename))
+		{
+			return TaskRanking.parse(GSON, new String(input.readAllBytes(), StandardCharsets.UTF_8), mode.getSkipOnlyTasks());
+		}
 	}
 
 	private static String export(int acceptedCount)
